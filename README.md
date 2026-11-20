@@ -1,2 +1,3 @@
-# convex-gmi-cloud
-Convex component for GMI Cloud inference: chat completions, model catalog, and async media generation jobs
+# Convex GMI Cloud
+
+A Convex component for GMI Cloud inference.
