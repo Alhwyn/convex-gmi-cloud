@@ -13,12 +13,13 @@ license is retained in `LICENSE.template` for inherited template material.
 ## Install
 
 ```sh
-npm install @alhwyn/convex-gmi-cloud convex
-npx convex env set GMI_CLOUD_API_KEY your-key
+bun add @alhwyn/convex-gmi-cloud convex
+bunx convex env set GMI_CLOUD_API_KEY your-key
 ```
 
 This repository is local-only and has not been published. Until publication, run
-`npm run build && npm pack` here and install the resulting tarball in your app.
+`bun run build && bun pm pack` here and install the resulting tarball in your
+app.
 
 Register the component in `convex/convex.config.ts`:
 
@@ -164,12 +165,14 @@ no cancellation, provider-side idempotency, or automatic data retention policy.
 
 ## Example and development
 
+Use Bun 1.4.5 (the version pinned in `packageManager` and CI).
+
 ```sh
-npm ci
-npm run build
-npx convex dev
+bun install --frozen-lockfile
+bun run build
+bunx convex dev
 # In a second terminal:
-npm run dev:frontend
+bun run dev:frontend
 ```
 
 The example has authenticated chat/media actions, per-user usage and job
@@ -180,23 +183,79 @@ minimal UI intentionally does not ship an identity provider.
 For local codegen without a Convex account:
 
 ```sh
-CONVEX_AGENT_MODE=anonymous npx convex dev --once
-npm run build:codegen
+CONVEX_AGENT_MODE=anonymous bunx convex dev --once
+bun run build:codegen
 ```
 
 Checks (no real GMI key needed):
 
 ```sh
-npm run typecheck
-npm run lint
-npm test
-npm run build
+bun run typecheck
+bun run lint
+bun run test
+bun run build
 ```
 
 Tests use `convex-test`, mocked fetch, fake time and scheduled-function
 execution, including app callback handles. Consumers can use the exported
 `/test` helper:
 `import gmiTest from "@alhwyn/convex-gmi-cloud/test"; gmiTest.register(t);`.
+
+### Live smoke test (real GMI API, billable)
+
+```sh
+bun run test:live
+```
+
+This reads `GMI_CLOUD_API_KEY` from your environment and skips with exit code 0
+if it is absent. With a key, it builds the package, starts a real anonymous
+local Convex backend, deploys the example and component, calls chat, submits one
+image and one video job, and waits for the **component scheduler** to finish
+them. It prints generated text, job IDs, status transitions and result URLs.
+HTTP/model errors, failed jobs, timeouts and missing output URLs fail the test;
+there is no fallback to mocks or automatic retry of a billable submission.
+
+Verify the backend/deployment/component boundary without a key or charges:
+
+```sh
+bun run test:live --preflight
+# Equivalent no-charge E2E check:
+bun run test:e2e
+```
+
+The preflight executes an internal app query across the installed component
+boundary without fetching GMI. Both commands refuse cloud, production and
+self-hosted configurations; use an anonymous local checkout. The runner keeps
+the backend alive while polling and shuts it down when finished. Do not run
+multiple live smoke tests concurrently against the same checkout.
+
+| Modality | Model                                     | Small request                                         |
+| -------- | ----------------------------------------- | ----------------------------------------------------- |
+| Text     | `deepseek-ai/DeepSeek-R1-Distill-Qwen-7B` | Short greeting, max 128 tokens                        |
+| Image    | `seedream-5.0-lite`                       | One 2K image, sequential generation disabled          |
+| Video    | `Wan-AI_Wan2.1-T2V-14B`                   | Five seconds, default 480p, prompt extension disabled |
+
+Sources:
+[7B chat quickstart](https://docs.gmicloud.ai/model-quickstarts/text/deepseek-ai-deepseek-r1-distill-qwen-7b),
+[Seedream lite quickstart](https://docs.gmicloud.ai/model-quickstarts/image/seedream-5-0-lite),
+[Wan T2V quickstart](https://docs.gmicloud.ai/model-quickstarts/video/wan-ai-wan2-1-t2v-14b).
+Seedream documents $0.035 per image; verify current account pricing and model
+availability before running. These are cost-conscious test sizes, not a claim
+that they are the cheapest currently available models.
+
+GMI labels Seedream's page “sync” but explicitly documents request-queue
+submission and polling with `outcome.media_urls`; the smoke test follows that
+documented queue path. Wan's example has an `AL`/`AI` typo and inconsistent
+resolution separators: the runner uses the catalog/header model ID with `AI` and
+omits resolution to use the documented 480p default.
+
+Live entrypoints are **internal** functions accessible through the local admin
+CLI, not unauthenticated public paid endpoints. The key is piped over stdin into
+a temporary local backend variable `GMI_LIVE_API_KEY`, never passed as a CLI
+argument or written to a dotenv file. It is removed on normal success/failure;
+after a forced termination, remove it with
+`bunx convex env remove GMI_LIVE_API_KEY`. Local Convex state remains in the
+checkout; media generation may still be billed if interrupted after submission.
 
 ## Documentation findings
 

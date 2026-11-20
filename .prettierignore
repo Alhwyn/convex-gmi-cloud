@@ -1,7 +1,7 @@
 .agents/skills/
 .claude/skills/
 dist
-package-lock.json
+bun.lock
 **/_generated/
 *.tsbuildinfo
 .convex/
