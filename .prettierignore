@@ -1,0 +1,7 @@
+.agents/skills/
+.claude/skills/
+dist
+bun.lock
+**/_generated/
+*.tsbuildinfo
+.convex/
