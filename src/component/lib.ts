@@ -11,6 +11,7 @@ import { LLM_URL, request } from "./httpClient.js";
 
 export const logUsage = internalMutation({
   args: usageFields,
+  returns: v.null(),
   handler: async (ctx, args) => {
     await ctx.db.insert("usage", args);
     for (const userId of args.userId === undefined
@@ -31,6 +32,7 @@ export const logUsage = internalMutation({
       else
         await ctx.db.insert("totals", { model: args.model, userId, ...totals });
     }
+    return null;
   },
 });
 export const chat = action({
@@ -112,6 +114,7 @@ export const totals = query({
 });
 export const cachedModels = internalQuery({
   args: { key: v.string() },
+  returns: v.union(v.null(), schema.doc("models")),
   handler: async (ctx, args) =>
     await ctx.db
       .query("models")
@@ -120,6 +123,7 @@ export const cachedModels = internalQuery({
 });
 export const saveModels = internalMutation({
   args: { key: v.string(), data: v.any(), expiresAt: v.number() },
+  returns: v.null(),
   handler: async (ctx, args) => {
     const old = await ctx.db
       .query("models")
@@ -127,6 +131,7 @@ export const saveModels = internalMutation({
       .unique();
     if (old) await ctx.db.replace("models", old._id, args);
     else await ctx.db.insert("models", args);
+    return null;
   },
 });
 export const models = action({

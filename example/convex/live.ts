@@ -4,7 +4,7 @@ import { components } from "./_generated/api.js";
 import { internalAction, internalQuery } from "./_generated/server.js";
 
 export const models = {
-  text: "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B",
+  text: "deepseek-ai/DeepSeek-V3.2",
   image: "seedream-5.0-lite",
   video: "Wan-AI_Wan2.1-T2V-14B",
 };
@@ -39,7 +39,15 @@ export const text = internalAction({
   args: {},
   returns: v.object({ model: v.string(), content: v.string() }),
   handler: async (ctx) => {
-    const result = await client().chat(ctx, {
+    const gmi = client();
+    const catalog = await gmi.listModels(ctx);
+    if (
+      !catalog.data.some(
+        (model: { id?: string } | null) => model?.id === models.text,
+      )
+    )
+      throw new Error(`Smoke model ${models.text} is not in the GMI catalog`);
+    const result = await gmi.chat(ctx, {
       request: {
         model: models.text,
         messages: [{ role: "user", content: "Reply with a short greeting." }],

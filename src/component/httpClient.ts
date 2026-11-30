@@ -11,15 +11,20 @@ export async function request(
   apiKey: string,
   body?: unknown,
 ): Promise<any> {
-  const response = await fetch(url, {
-    method: body === undefined ? "GET" : "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) throw new GmiHttpError(response.status);
-  return await response.json();
+  try {
+    const response = await fetch(url, {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new GmiHttpError(response.status);
+    return await response.json();
+  } catch (error) {
+    if (error instanceof GmiHttpError) throw error;
+    throw new Error("GMI Cloud request failed");
+  }
 }

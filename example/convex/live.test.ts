@@ -34,6 +34,7 @@ it("runs chat through the component and returns actual text", async () => {
     "fetch",
     vi
       .fn()
+      .mockResolvedValueOnce(Response.json({ data: [{ id: models.text }] }))
       .mockResolvedValue(
         Response.json({ choices: [{ message: { content: "Hello" } }] }),
       ),
@@ -48,11 +49,25 @@ it("rejects empty chat completions", async () => {
   vi.stubEnv("GMI_LIVE_API_KEY", "test-key");
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(Response.json({ choices: [] })),
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ data: [{ id: models.text }] }))
+      .mockResolvedValueOnce(Response.json({ choices: [] })),
   );
   await expect(t.action(internal.live.text, {})).rejects.toThrow(
     "Chat returned no text",
   );
+});
+it("stops before chat when the smoke model is no longer available", async () => {
+  const t = initConvexTest();
+  vi.stubEnv("GMI_LIVE_API_KEY", "test-key");
+  const fetch = vi.fn().mockResolvedValue(Response.json({ data: [] }));
+  vi.stubGlobal("fetch", fetch);
+
+  await expect(t.action(internal.live.text, {})).rejects.toThrow(
+    `Smoke model ${models.text} is not in the GMI catalog`,
+  );
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 it.each(["image", "video"] as const)(
   "submits and observes a %s job through the component",
