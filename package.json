@@ -3,9 +3,24 @@
   "description": "GMI Cloud chat, usage accounting, model caching and durable media jobs for Convex.",
   "version": "0.1.0",
   "license": "MIT",
+  "author": "Alhwyn Geonzon",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Alhwyn/convex-gmi-cloud.git"
+  },
+  "homepage": "https://github.com/Alhwyn/convex-gmi-cloud#readme",
+  "bugs": {
+    "url": "https://github.com/Alhwyn/convex-gmi-cloud/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "convex",
-    "component"
+    "component",
+    "gmi-cloud",
+    "ai",
+    "inference"
   ],
   "type": "module",
   "packageManager": "bun@1.4.5",
@@ -30,7 +45,10 @@
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "!src/**/*.test.*",
+    "PUBLISHING.md",
+    "LICENSE.template"
   ],
   "exports": {
     "./package.json": "./package.json",

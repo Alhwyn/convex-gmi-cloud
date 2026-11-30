@@ -25,5 +25,6 @@ the tests and release workflow.
 Add a Changeset for each user-visible package change with `bunx changeset`.
 Review the generated version PR and its changelog before merging. Approve its
 GitHub Actions runs if GitHub requests approval, and wait for `Test and lint` to
-pass. This local repository has no remote or configured publishing credentials;
-the inherited template release workflows are not an active release setup.
+pass. See [PUBLISHING.md](./PUBLISHING.md) for first-release and directory
+submission instructions. The inherited version workflow remains disabled until
+npm trusted publishing is configured and its repository guard is updated.

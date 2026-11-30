@@ -28,8 +28,10 @@ export const usage = query({
 });
 export const completed = internalMutation({
   args: { jobId: v.string(), status: v.string() },
+  returns: v.null(),
   handler: async (ctx, args) => {
     await ctx.db.insert("completions", args);
+    return null;
   },
 });
 

@@ -17,9 +17,9 @@ bun add @alhwyn/convex-gmi-cloud convex
 bunx convex env set GMI_CLOUD_API_KEY your-key
 ```
 
-This repository is local-only and has not been published. Until publication, run
-`bun run build && bun pm pack` here and install the resulting tarball in your
-app.
+Before the first npm release, run `bun run build && bun pm pack` here and
+install the resulting tarball in your app. See [PUBLISHING.md](./PUBLISHING.md)
+for the release checks and Convex component directory submission steps.
 
 Register the component in `convex/convex.config.ts`:
 

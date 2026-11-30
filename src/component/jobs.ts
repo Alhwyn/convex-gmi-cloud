@@ -21,6 +21,7 @@ export const insert = internalMutation({
     timeoutMs: v.number(),
     onComplete: v.optional(v.string()),
   },
+  returns: v.id("jobs"),
   handler: async (ctx, { apiKey, timeoutMs, ...args }) => {
     const jobId = await ctx.db.insert("jobs", {
       ...args,
@@ -68,6 +69,7 @@ export const submit = action({
 });
 export const load = internalQuery({
   args: { jobId: v.id("jobs") },
+  returns: v.union(v.null(), schema.doc("jobs")),
   handler: async (ctx, args) => await ctx.db.get("jobs", args.jobId),
 });
 export const advance = internalMutation({
@@ -78,9 +80,10 @@ export const advance = internalMutation({
     outcome: v.optional(v.any()),
     error: v.optional(v.string()),
   },
+  returns: v.null(),
   handler: async (ctx, args) => {
     const job = await ctx.db.get("jobs", args.jobId);
-    if (!job || job.status !== "pending") return;
+    if (!job || job.status !== "pending") return null;
     const status =
       args.status === "pending" && Date.now() >= job.deadline
         ? "timeout"
@@ -111,21 +114,23 @@ export const advance = internalMutation({
         { jobId: job._id, status },
       );
     }
+    return null;
   },
 });
 export const poll = internalAction({
   args: { jobId: v.id("jobs"), apiKey: v.string() },
-  handler: async (ctx, args): Promise<void> => {
+  returns: v.null(),
+  handler: async (ctx, args): Promise<null> => {
     const job: Doc<"jobs"> | null = await ctx.runQuery(internal.jobs.load, {
       jobId: args.jobId,
     });
-    if (!job || job.status !== "pending") return;
+    if (!job || job.status !== "pending") return null;
     if (Date.now() >= job.deadline) {
       await ctx.runMutation(internal.jobs.advance, {
         ...args,
         status: "timeout",
       });
-      return;
+      return null;
     }
     let status: "pending" | "success" | "failed" = "pending";
     let outcome: any;
@@ -164,6 +169,7 @@ export const poll = internalAction({
       ...(outcome === undefined ? {} : { outcome }),
       ...(error ? { error } : {}),
     });
+    return null;
   },
 });
 export const get = query({
