@@ -1,22 +1,24 @@
 # GMI Cloud for Convex
 
-A server-side [Convex component](https://docs.convex.dev/components/authoring)
-for GMI Cloud: chat completions, usage tracking, a cached model catalog, and
-image/video generation jobs with reactive status and completion callbacks.
+Chat completions and durable image/video generation in your Convex backend.
+Usage tracking, model caching, reactive job status, and completion callbacks.
 
-## Setup
+[Get started](#quickstart) · [Chat](#chat-and-usage) · [Models](#models) ·
+[Media](#image-and-video) · [Development](#development)
 
-Install the package and set your key in the app's Convex backend:
+## Quickstart
+
+Install the component and set your backend API key:
 
 ```sh
 npm install @alhwyn/convex-gmi-cloud convex
 npx convex env set GMI_CLOUD_API_KEY your-key
 ```
 
-Before the first npm release, build this repository with `bun run build`, run
-`bun pm pack`, and install the resulting tarball instead.
+> Before the first npm release, run `bun run build && bun pm pack` in this
+> repository and install the resulting tarball instead.
 
-Register the component in `convex/convex.config.ts`:
+Register it in `convex/convex.config.ts`:
 
 ```ts
 import { defineApp } from "convex/server";
@@ -27,87 +29,83 @@ app.use(gmiCloud);
 export default app;
 ```
 
-Create the client in backend code:
-
-```ts
-import { GmiCloud } from "@alhwyn/convex-gmi-cloud";
-import { components } from "./_generated/api.js";
-
-const gmi = new GmiCloud(components.gmiCloud);
-// An explicit { apiKey: "..." } option overrides GMI_CLOUD_API_KEY.
-```
-
-The client reads `GMI_CLOUD_API_KEY` at call time and passes it to component
-actions. Keep keys out of browser code. The app must authenticate users,
-authorize paid actions, and derive `userId` from the identity. Component
-functions are internal to the app; they have no app auth context.
+Run `npx convex dev` to generate your app's component references.
 
 ## Chat and usage
 
-Inside an app action:
+Create a client in your Convex backend, then call it from an authenticated
+action:
+
+```ts
+import { v } from "convex/values";
+import { GmiCloud } from "@alhwyn/convex-gmi-cloud";
+import { action } from "./_generated/server.js";
+import { components } from "./_generated/api.js";
+
+const gmi = new GmiCloud(components.gmiCloud);
+
+export const chat = action({
+  args: { prompt: v.string() },
+  returns: v.any(),
+  handler: async (ctx, { prompt }) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthorized");
+
+    return await gmi.chat(ctx, {
+      request: {
+        model: "deepseek-ai/DeepSeek-V3.2",
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 512,
+      },
+      userId: identity.tokenIdentifier,
+    });
+  },
+});
+```
+
+Chat returns the provider's JSON response. Pass additional model options through
+`request.extra`; explicit options take precedence. Streaming is disabled.
+
+Read usage inside an authenticated app query:
 
 ```ts
 const identity = await ctx.auth.getUserIdentity();
 if (!identity) throw new Error("Unauthorized");
 
-return await gmi.chat(ctx, {
-  request: {
-    model: "deepseek-ai/DeepSeek-V3.2",
-    messages: [{ role: "user", content: "Explain durable execution." }],
-    temperature: 0.7,
-    max_tokens: 512,
-    extra: { top_p: 0.95 },
-  },
-  userId: identity.tokenIdentifier,
-  tag: "explanation",
-});
-```
-
-Chat returns the provider's JSON response. `extra` forwards model-specific
-OpenAI-compatible parameters; explicit options take precedence. Streaming is
-always disabled. Failed requests are recorded with a sanitized error and then
-throw. Prompts, messages and credentials are not stored in usage rows. Missing
-token counts are recorded as zero.
-
-Inside an authorized app query:
-
-```ts
 const userId = identity.tokenIdentifier;
 const recent = await gmi.usage(ctx, { userId, limit: 50 });
 const totals = await gmi.usageTotals(ctx, { userId });
 ```
 
-Recent usage is newest first, with a default limit of 100 and a maximum of 1000.
-Rows include model, token counts, latency, status and optional error, userId and
-tag. Totals are maintained transactionally per model and include token sums and
-request counts, including failed requests. They return up to 1000 models without
-scanning usage history.
+Usage records token counts, latency, status, and optional `tag` metadata. Totals
+are maintained per model without scanning history. Failed requests are recorded
+with sanitized errors; prompts, messages, and credentials are not stored in
+usage rows. Missing token counts are recorded as zero.
 
-Omitting `userId` returns global usage or totals. Keep global reads restricted
-to trusted callers; never accept a browser-supplied user ID for authorization.
+**Keep authorization in your app.** Derive `userId` from the authenticated
+identity. Omitting it returns global data, which should be restricted to trusted
+callers. Keep the client and API key in backend code; an explicit `{ apiKey }`
+client option overrides `GMI_CLOUD_API_KEY`.
 
 ## Models
 
-Inside an app action:
+List available LLMs from an app action:
 
 ```ts
 const models = await gmi.listModels(ctx);
-const fresh = await gmi.listModels(ctx, { ttlMs: 60_000, forceRefresh: true });
+const fresh = await gmi.listModels(ctx, { forceRefresh: true });
 ```
 
-Returns the LLM `/models` response as `{ object, data }`. The cache lasts five
-minutes by default, up to one day, and refreshes on the next call after expiry.
-Entries are partitioned by a SHA-256 fingerprint of the API key. Concurrent
-misses may both fetch; failed refreshes preserve the previous cache entry. Media
-model discovery is separate: use GMI's model documentation for payloads.
+Returns GMI's `{ object, data }` response. Results are cached per credential for
+five minutes; set `ttlMs` to change the lifetime, up to one day. Failed
+refreshes preserve the previous entry. Media models use their own payload
+schemas.
 
-## Image and video jobs
+## Image and video
 
-Inside an authenticated app action:
+Submit a job from an authenticated app action:
 
 ```ts
-import { internal } from "./_generated/api.js";
-
 const jobId = await gmi.submitJob(ctx, {
   model: "seedream-5.0-lite",
   payload: {
@@ -117,51 +115,56 @@ const jobId = await gmi.submitJob(ctx, {
     sequential_image_generation: "disabled",
   },
   userId: identity.tokenIdentifier,
-  onComplete: internal.media.completed, // Optional app mutation.
 });
 ```
 
-Payloads are model-specific and forwarded unchanged. The callback mutation must
-accept `{ jobId: v.string(), status: v.string() }`. The client creates a Convex
-function handle, and the component schedules the callback once when the job
-reaches a terminal state. See the
-[example](https://github.com/Alhwyn/convex-gmi-cloud/blob/main/example/convex/example.ts)
-for a complete callback.
-
-Inside an authorized app query:
+Payloads are forwarded unchanged. Query the job reactively through your app,
+checking ownership before returning it:
 
 ```ts
 const job = await gmi.getJob(ctx, jobId);
 if (!job || job.userId !== identity.tokenIdentifier)
   throw new Error("Not found");
+
 const jobs = await gmi.listJobs(ctx, {
   userId: identity.tokenIdentifier,
   limit: 50,
 });
 ```
 
-Jobs have `pending`, `success`, `failed` or `timeout` status, plus their
-provider request ID, model, poll attempts, deadline and optional outcome/error.
-`getJob` returns `null` when absent. Results preserve the provider's outcome,
-including generated media URLs. Lists default to 100 jobs and are capped
-at 1000.
+Jobs move from `pending` to `success`, `failed`, or `timeout`. Successful jobs
+preserve GMI's outcome, including generated media URLs. For a completion
+callback, pass `onComplete` a mutation reference accepting
+`{ jobId: v.string(), status: v.string() }`. See the
+[working example](https://github.com/Alhwyn/convex-gmi-cloud/blob/main/example/convex/example.ts).
 
-Polling starts after one second, backs off to 30 seconds, and stops at the
-deadline. `timeoutMs` defaults to 15 minutes and accepts 1 second–24 hours.
-Network, JSON, HTTP 408, 429 and 5xx failures retry; other HTTP errors fail the
-job. Unknown provider statuses keep polling until timeout. An in-flight HTTP
-call can take up to 30 seconds, and scheduler delays may extend wall-clock time.
+<details>
+<summary>Behavior and limits</summary>
 
-Terminal updates and callback scheduling are transactional. Callback application
-errors do not change the completed job. Submission is not retried automatically:
-a lost provider response can leave an upstream job that cannot be recovered.
-There is no cancellation, provider-side idempotency or automatic data retention.
-The key is not stored in job documents, but dashboard operators can inspect it
-in private scheduler arguments.
+- Usage and job lists default to 100 results and are capped at 1000. Usage is
+  newest first; totals return up to 1000 models. `getJob` returns `null` if
+  absent.
+- Model-cache keys use a SHA-256 credential fingerprint. Expired entries refresh
+  on the next call; concurrent misses may both fetch.
+- Polling starts after one second and backs off to 30 seconds. `timeoutMs`
+  defaults to 15 minutes and accepts 1 second–24 hours. In-flight HTTP requests
+  and scheduler delays can extend wall-clock completion time.
+- Polls retry network, JSON, HTTP 408, 429, and 5xx failures. Other HTTP errors
+  fail the job; unknown provider statuses continue until timeout.
+- Terminal updates and callback scheduling are transactional. A callback is
+  scheduled once; an application error in the callback leaves the job's
+  completed status intact.
+- Submission is not retried automatically. A lost response may leave an upstream
+  job that cannot be recovered. Cancellation, provider-side idempotency, and
+  automatic data retention are not provided.
+- API keys are absent from job documents. Dashboard operators can inspect them
+  in private scheduler arguments.
+
+</details>
 
 ## Development
 
-Use Bun 1.4.5. Run the checks without GMI credentials:
+Use Bun 1.4.5. These checks run without calling GMI:
 
 ```sh
 bun install --frozen-lockfile
@@ -170,12 +173,13 @@ bun run build
 bun run test:e2e
 ```
 
-Consumers can register the component in `convex-test` with
-`import gmiTest from "@alhwyn/convex-gmi-cloud/test"; gmiTest.register(t);`.
+The package exports a `convex-test` helper at `@alhwyn/convex-gmi-cloud/test`.
+See [Development guide](./CONTRIBUTING.md) for the example app and live tests,
+and [Publishing guide](./PUBLISHING.md) for npm and directory submission.
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for the example app and live tests, and
-[PUBLISHING.md](./PUBLISHING.md) for npm publication and directory submission.
+---
 
-MIT licensed, copyright Alhwyn Geonzon. Built from the
-[Convex component template](https://github.com/convex/templates/tree/main/template-component);
-its Apache-2.0 license is retained in `LICENSE.template`.
+[MIT](./LICENSE) · Built from the
+[Convex component template](https://github.com/convex/templates/tree/main/template-component).
+The template's Apache-2.0 license is retained in
+[LICENSE.template](./LICENSE.template).
