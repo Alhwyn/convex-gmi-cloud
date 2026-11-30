@@ -129,6 +129,21 @@ it("rejects submission HTTP errors and invalid deadlines", async () => {
   ).rejects.toThrow("timeoutMs");
   expect(await t.query(api.jobs.list, {})).toEqual([]);
 });
+it.each(["network", "json"])(
+  "sanitizes submission %s errors without storing provider details",
+  async (kind) => {
+    const t = initConvexTest();
+    const fetch = vi.fn();
+    if (kind === "network")
+      fetch.mockRejectedValue(new Error("secret provider details test-key"));
+    else fetch.mockResolvedValue(new Response("secret provider details"));
+    vi.stubGlobal("fetch", fetch);
+    await expect(t.action(api.jobs.submit, args)).rejects.toThrow(
+      /^GMI Cloud request failed$/,
+    );
+    expect(await t.query(api.jobs.list, {})).toEqual([]);
+  },
+);
 it("handles empty jobs and ignores repeat polls after completion", async () => {
   vi.useFakeTimers();
   const t = initConvexTest();

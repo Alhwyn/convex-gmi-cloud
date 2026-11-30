@@ -6,7 +6,7 @@ export default function App() {
   const chat = useAction(api.example.chat);
   const usage = useQuery(api.example.usage);
   const [prompt, setPrompt] = useState("");
-  const [model, setModel] = useState("deepseek-ai/DeepSeek-R1");
+  const [model, setModel] = useState("deepseek-ai/DeepSeek-V3.2");
   const [result, setResult] = useState("");
   return (
     <main>

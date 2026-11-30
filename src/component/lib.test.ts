@@ -162,6 +162,23 @@ describe("models", () => {
       "Invalid GMI models",
     );
   });
+  it.each(["network", "json"])(
+    "sanitizes model %s errors without caching provider details",
+    async (kind) => {
+      const t = initConvexTest();
+      const fetch = vi.fn();
+      if (kind === "network")
+        fetch.mockRejectedValue(new Error("secret provider details test-key"));
+      else fetch.mockResolvedValue(new Response("secret provider details"));
+      vi.stubGlobal("fetch", fetch);
+      await expect(
+        t.action(api.lib.models, { apiKey: "test-key" }),
+      ).rejects.toThrow(/^GMI Cloud request failed$/);
+      expect(await t.run((ctx) => ctx.db.query("models").collect())).toEqual(
+        [],
+      );
+    },
+  );
   it("keeps cached data unchanged if refresh fails", async () => {
     const t = initConvexTest();
     await t.mutation(internal.lib.saveModels, {

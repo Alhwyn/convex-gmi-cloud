@@ -47,6 +47,7 @@
     "dist",
     "src",
     "!src/**/*.test.*",
+    "CONTRIBUTING.md",
     "PUBLISHING.md",
     "LICENSE.template"
   ],
