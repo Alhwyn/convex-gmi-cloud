@@ -179,15 +179,36 @@ describe("models", () => {
       );
     },
   );
-  it("keeps cached data unchanged if refresh fails", async () => {
-    const t = initConvexTest();
-    await t.mutation(internal.lib.saveModels, {
-      key: "test",
-      data: { data: [] },
-      expiresAt: 10,
-    });
-    expect(
-      await t.query(internal.lib.cachedModels, { key: "test" }),
-    ).toMatchObject({ data: { data: [] } });
-  });
+  it.each(["forced", "expired"])(
+    "preserves the cache after a failed %s refresh",
+    async (mode) => {
+      vi.useFakeTimers();
+      const t = initConvexTest();
+      const data = { data: [{ id: "cached-model" }] };
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(data))
+        .mockResolvedValueOnce(new Response("", { status: 503 }));
+      vi.stubGlobal("fetch", fetch);
+      const args = { apiKey: "one", ttlMs: 1000 };
+      await t.action(api.lib.models, args);
+      const cached = await t.run((ctx) => ctx.db.query("models").unique());
+      expect(cached).not.toBeNull();
+
+      vi.advanceTimersByTime(mode === "expired" ? 1001 : 100);
+      await expect(
+        t.action(api.lib.models, {
+          ...args,
+          forceRefresh: mode === "forced",
+        }),
+      ).rejects.toThrow("GMI Cloud HTTP 503");
+
+      expect(
+        await t.query(internal.lib.cachedModels, { key: cached!.key }),
+      ).toEqual(cached);
+      if (mode === "forced")
+        expect(await t.action(api.lib.models, args)).toEqual(data);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    },
+  );
 });
