@@ -52,6 +52,21 @@ Create a root `.env` from `.env.example` and set `GMI_CLOUD_API_KEY`. Bun loads
 this file automatically. It is ignored by Git; never use a `VITE_` prefix or
 expose the key to the browser.
 
+For an interactive terminal demo, run one mode at a time:
+
+```sh
+bun scripts/demo.mjs          # One short chat and its recorded token usage
+bun scripts/demo.mjs image    # One image job, with status updates
+bun scripts/demo.mjs video    # One video job, with status updates
+```
+
+Each command uses API credits. The demo starts an anonymous local backend and
+removes its temporary credential when finished. Media completion depends on
+GMI's availability and queue; stopping the demo does not cancel an upstream
+request.
+
+To exercise all three modes as a smoke test:
+
 ```sh
 bun run test:live
 ```
